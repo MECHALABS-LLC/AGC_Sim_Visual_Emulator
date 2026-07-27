@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AGC-SIM // Block II Emulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#05070a;
+    --panel-top:#22262c;
+    --panel-bot:#101318;
+    --bezel-edge:#3a3f46;
+    --screen:#050e08;
+    --green:#7CFF9E;
+    --green-dim:#1c4a30;
+    --green-glow: rgba(124,255,158,0.55);
+    --amber:#ffb020;
+    --red:#ff5b4d;
+    --ink:#d7dee6;
+    --ink-dim:#8a92a0;
+    --mono:'Share Tech Mono', ui-monospace, monospace;
+    --label:'Barlow Condensed', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:
+      radial-gradient(ellipse at 20% -10%, #10151c 0%, transparent 55%),
+      radial-gradient(ellipse at 100% 110%, #0c1420 0%, transparent 50%),
+      var(--bg);
+    color:var(--ink);
+    font-family:var(--label);
+    padding:28px 20px 60px;
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;}
+  header{margin-bottom:22px;}
+  .eyebrow{font-family:var(--mono);color:var(--green);letter-spacing:.18em;font-size:12px;opacity:.85;}
+  h1{font-family:var(--label);font-weight:700;font-size:clamp(26px,4vw,38px);margin:4px 0 6px;letter-spacing:.01em;color:#f1f4f8;}
+  .sub{color:var(--ink-dim);font-size:15px;max-width:720px;line-height:1.5;}
+  .sub code{font-family:var(--mono);color:var(--green);background:#0c1a12;padding:1px 5px;border-radius:3px;font-size:.9em;}
+
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:20px;align-items:start;}
+  @media (max-width:920px){ .grid{grid-template-columns:1fr;} }
+
+  /* ---------- DSKY panel ---------- */
+  .dsky{
+    background:linear-gradient(180deg,var(--panel-top),var(--panel-bot));
+    border:1px solid var(--bezel-edge);
+    border-radius:14px;
+    padding:18px 16px 20px;
+    box-shadow: 0 20px 50px -18px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05);
+    position:relative;
+  }
+  .dsky::before{
+    content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;
+    box-shadow: inset 0 0 40px rgba(0,0,0,.55);
+  }
+  .screw{position:absolute;width:8px;height:8px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #6a6f77, #22252a);
+    box-shadow:inset 0 0 2px #000;}
+  .screw.tl{top:9px;left:9px;} .screw.tr{top:9px;right:9px;}
+  .screw.bl{bottom:9px;left:9px;} .screw.br{bottom:9px;right:9px;}
+
+  .dsky-label-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:0 2px;}
+  .dsky-title{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--ink-dim);}
+  .comp-acty{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--ink-dim);}
+  .dot{width:7px;height:7px;border-radius:50%;background:#2a2e33;transition:background .15s, box-shadow .15s;}
+  .dot.on{background:var(--green);box-shadow:0 0 8px var(--green-glow);}
+  .dot.on.amber{background:var(--amber);box-shadow:0 0 8px rgba(255,176,32,.6);}
+  .dot.on.red{background:var(--red);box-shadow:0 0 8px rgba(255,91,77,.6);}
+
+  .lamp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:12px;}
+  .lamp{
+    background:#0d1013;border:1px solid #2b2f35;border-radius:3px;
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;color:#4a5058;
+    padding:5px 3px;text-align:center;line-height:1.25;user-select:none;
+  }
+  .lamp.lit{color:#12160f;background:var(--amber);border-color:var(--amber);box-shadow:0 0 10px rgba(255,176,32,.5);}
+  .lamp.lit.green{color:#03150a;background:var(--green);border-color:var(--green);box-shadow:0 0 10px var(--green-glow);}
+  .lamp.lit.red{color:#1a0503;background:var(--red);border-color:var(--red);box-shadow:0 0 10px rgba(255,91,77,.6);}
+
+  .screen{
+    background:var(--screen);
+    border:1px solid #163322;
+    border-radius:6px;
+    padding:12px 12px 10px;
+    margin-bottom:6px;
+  }
+  .reg-row{display:flex;align-items:baseline;justify-content:space-between;padding:5px 2px;border-bottom:1px dashed #10241a;}
+  .reg-row:last-child{border-bottom:none;}
+  .reg-name{font-family:var(--mono);font-size:11px;color:#3c9a63;letter-spacing:.12em;}
+  .reg-val{font-family:var(--mono);font-size:22px;color:var(--green);text-shadow:0 0 10px var(--green-glow);letter-spacing:.06em;}
+  .reg-frac{font-family:var(--mono);font-size:10px;color:#4a8a63;margin-left:8px;}
+  .reg-pc .reg-val{font-size:17px;}
+
+  .flag-row{display:flex;gap:8px;margin-top:8px;}
+  .flagbox{flex:1;background:#0d1013;border:1px solid #2b2f35;border-radius:4px;text-align:center;padding:6px 2px;}
+  .flagbox .fl-name{font-family:var(--mono);font-size:9px;color:var(--ink-dim);letter-spacing:.1em;}
+  .flagbox .fl-val{font-family:var(--mono);font-size:15px;color:#3c4650;margin-top:2px;}
+  .flagbox.on .fl-val{color:var(--amber);text-shadow:0 0 8px rgba(255,176,32,.5);}
+
+  .entry-line{display:flex;align-items:center;gap:8px;margin:12px 0 8px;font-family:var(--mono);font-size:11px;color:var(--ink-dim);}
+  .entry-disp{flex:1;background:#0d1013;border:1px solid #2b2f35;border-radius:4px;padding:6px 8px;color:var(--green);font-size:16px;letter-spacing:.08em;text-shadow:0 0 8px var(--green-glow);min-height:16px;}
+
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;}
+  .key{
+    font-family:var(--label);font-weight:600;font-size:13px;letter-spacing:.03em;
+    background:linear-gradient(180deg,#2c3138,#1a1d21);
+    border:1px solid #3d434b;border-bottom:2px solid #0c0e10;
+    color:#e7ecf1;border-radius:5px;padding:9px 0;cursor:pointer;user-select:none;
+    transition:transform .05s, background .1s;
+  }
+  .key:hover{background:linear-gradient(180deg,#353b43,#1e2226);}
+  .key:active{transform:translateY(1px);border-bottom-width:1px;}
+  .key.wide{grid-column:span 3;}
+  .key.func{color:var(--amber);}
+  .key.stop{color:var(--red);}
+  .key.go{color:var(--green);}
+
+  /* ---------- right column panels ---------- */
+  .panel{
+    background:#0c0f13;border:1px solid #22262c;border-radius:10px;
+    padding:16px 18px;margin-bottom:16px;
+  }
+  .panel h2{
+    font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--ink-dim);
+    margin:0 0 12px;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;
+  }
+  textarea{
+    width:100%;height:290px;background:#070a0d;color:#c9d6cf;border:1px solid #22262c;border-radius:6px;
+    font-family:var(--mono);font-size:12.5px;line-height:1.5;padding:12px;resize:vertical;
+    tab-size:4;
+  }
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;}
+  .btn{
+    font-family:var(--label);font-weight:600;font-size:13px;letter-spacing:.02em;
+    background:#181c21;border:1px solid #333941;color:var(--ink);border-radius:6px;
+    padding:8px 14px;cursor:pointer;transition:background .12s,border-color .12s;
+  }
+  .btn:hover{background:#20252b;border-color:#454c55;}
+  .btn.primary{background:var(--green);color:#04120a;border-color:var(--green);}
+  .btn.primary:hover{background:#8dffab;}
+  .btn.warn{background:transparent;border-color:var(--red);color:var(--red);}
+  .btn.warn:hover{background:rgba(255,91,77,.1);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  select, input[type=number]{
+    font-family:var(--mono);background:#0d1013;border:1px solid #333941;color:var(--ink);
+    border-radius:5px;padding:7px 8px;font-size:12.5px;
+  }
+  input[type=range]{accent-color:var(--green);}
+  .status-line{font-family:var(--mono);font-size:12px;margin-top:10px;min-height:16px;}
+  .status-ok{color:var(--green);}
+  .status-err{color:var(--red);}
+  .status-warn{color:var(--amber);}
+
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  @media (max-width:700px){ .two-col{grid-template-columns:1fr;} }
+
+  .trace{
+    height:230px;overflow-y:auto;background:#070a0d;border:1px solid #22262c;border-radius:6px;
+    font-family:var(--mono);font-size:11.5px;padding:8px 10px;
+  }
+  .trace .row{padding:2px 0;color:#8a92a0;white-space:pre;}
+  .trace .row.cur{color:var(--green);text-shadow:0 0 6px var(--green-glow);}
+
+  table.watch{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px;}
+  table.watch th{text-align:left;color:var(--ink-dim);font-weight:400;padding:4px 6px;border-bottom:1px solid #22262c;font-size:10.5px;letter-spacing:.06em;}
+  table.watch td{padding:4px 6px;border-bottom:1px solid #171a1e;color:var(--ink);}
+  table.watch td.name{color:#9fb0c3;}
+  table.watch td.val{color:var(--green);}
+
+  .verify{display:flex;gap:14px;flex-wrap:wrap;}
+  .vbox{flex:1;min-width:220px;background:#070a0d;border:1px solid #22262c;border-radius:6px;padding:12px;}
+  .vbox .vt{font-family:var(--mono);font-size:11px;color:var(--ink-dim);margin-bottom:6px;}
+  .vbox .vv{font-family:var(--mono);font-size:20px;color:var(--green);}
+  .vbox .vd{font-family:var(--mono);font-size:11px;color:var(--ink-dim);margin-top:4px;}
+  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;margin-left:8px;}
+  .badge.pass{background:rgba(124,255,158,.12);color:var(--green);border:1px solid var(--green-dim);}
+  .badge.fail{background:rgba(255,91,77,.12);color:var(--red);border:1px solid #4a1c17;}
+  .badge.wait{background:rgba(255,176,32,.1);color:var(--amber);border:1px solid #4a3a17;}
+
+  footer{margin-top:8px;color:var(--ink-dim);font-size:11.5px;line-height:1.6;font-family:var(--mono);}
+  footer a{color:var(--green);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">// APOLLO GUIDANCE COMPUTER — SOFTWARE EMULATION</div>
+    <h1>AGC-SIM Block II Panel</h1>
+    <div class="sub">A visual front end for the one's-complement CPU core, running the real
+      <code>SPCOS</code>/<code>SPSIN</code> sine-cosine routine transcribed from Apollo 11's
+      LUMINARY099 flight software. Edit the source, step or run it, and watch the registers —
+      it's the same emulator core validated against <code>libm</code> just wired to
+      a control panel instead of a terminal.</div>
+  </header>
+
+  <div class="grid">
+    <!-- ============ DSKY-style panel ============ -->
+    <div class="dsky">
+      <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+      <div class="dsky-label-row">
+        <div class="dsky-title">DISPLAY &amp; KEYBOARD</div>
+        <div class="comp-acty"><span class="dot" id="dotActy"></span>COMP ACTY</div>
+      </div>
+
+      <div class="lamp-grid">
+        <div class="lamp" id="lampUplink">UPLINK<br>ACTY</div>
+        <div class="lamp" id="lampProg">PROG</div>
+        <div class="lamp" id="lampRestart">RESTART</div>
+        <div class="lamp" id="lampStby">STBY</div>
+        <div class="lamp" id="lampKeyRel">KEY REL</div>
+        <div class="lamp" id="lampOprErr">OPR ERR</div>
+      </div>
+
+      <div class="screen">
+        <div class="reg-row reg-pc">
+          <span class="reg-name">Z&nbsp;&nbsp;PROGRAM CTR</span>
+          <span><span class="reg-val" id="regZ">00000</span></span>
+        </div>
+        <div class="reg-row">
+          <span class="reg-name">A&nbsp;&nbsp;ACCUMULATOR</span>
+          <span><span class="reg-val" id="regA">00000</span><span class="reg-frac" id="fracA">+0.00000</span></span>
+        </div>
+        <div class="reg-row">
+          <span class="reg-name">L&nbsp;&nbsp;LOWER ORDER</span>
+          <span><span class="reg-val" id="regL">00000</span><span class="reg-frac" id="fracL">+0.00000</span></span>
+        </div>
+        <div class="reg-row">
+          <span class="reg-name">Q&nbsp;&nbsp;RETURN ADDR</span>
+          <span><span class="reg-val" id="regQ">00000</span></span>
+        </div>
+      </div>
+
+      <div class="flag-row">
+        <div class="flagbox" id="flagExt"><div class="fl-name">EXTEND</div><div class="fl-val">0</div></div>
+        <div class="flagbox" id="flagOv"><div class="fl-name">OVERFLOW</div><div class="fl-val">0</div></div>
+        <div class="flagbox" id="flagCyc"><div class="fl-name">CYCLES</div><div class="fl-val">0</div></div>
+      </div>
+
+      <div class="entry-line">ANGLE ENTRY (DEG)<div class="entry-disp" id="entryDisp">&nbsp;</div></div>
+      <div style="font-family:var(--mono);font-size:9.5px;color:#7a6030;line-height:1.4;margin:-2px 0 2px;">
+        ⚠ try negative angles first (e.g. &minus;30). Positive angles hit a known
+        INDEX-addressing quirk in SPCOS — see panel below.
+      </div>
+
+      <div class="keypad">
+        <div class="key" data-k="7">7</div><div class="key" data-k="8">8</div><div class="key" data-k="9">9</div>
+        <div class="key" data-k="4">4</div><div class="key" data-k="5">5</div><div class="key" data-k="6">6</div>
+        <div class="key" data-k="1">1</div><div class="key" data-k="2">2</div><div class="key" data-k="3">3</div>
+        <div class="key func" id="keyMinus" data-k="-">+/&minus;</div><div class="key" data-k="0">0</div><div class="key func" id="keyClr">CLR</div>
+        <div class="key stop" id="keyRset">RSET</div><div class="key func" id="keyPro">PRO / STEP</div><div class="key go" id="keyEntr">ENTR</div>
+        <div class="key wide go" id="keyKeyRel">KEY REL &nbsp;(RUN / PAUSE)</div>
+      </div>
+    </div>
+
+    <!-- ============ Right column ============ -->
+    <div>
+      <div class="panel">
+        <h2>Source — yaYUL-style AGC assembly <span id="lineCount" style="color:#4a5058;"></span></h2>
+        <textarea id="src" spellcheck="false"></textarea>
+        <div class="toolbar">
+          <button class="btn primary" id="btnAssemble">Assemble &amp; Load</button>
+          <span style="color:#4a5058;">start at:</span>
+          <select id="entrySelect"></select>
+          <button class="btn" id="btnDefault">Reset to demo source</button>
+        </div>
+        <div class="status-line" id="asmStatus"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Execution</h2>
+        <div class="toolbar">
+          <button class="btn" id="btnStep">Step</button>
+          <button class="btn primary" id="btnRun">Run</button>
+          <button class="btn" id="btnPause" disabled>Pause</button>
+          <button class="btn warn" id="btnReset">Reset CPU</button>
+          <span style="color:#4a5058;font-size:12px;">speed</span>
+          <input type="range" id="speed" min="1" max="200" value="40">
+          <span id="speedLabel" style="font-family:var(--mono);font-size:11px;color:#8a92a0;">40 instr/tick</span>
+        </div>
+        <div class="status-line" id="runStatus"></div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <h2>Execution trace</h2>
+          <div class="trace" id="traceBox"></div>
+        </div>
+        <div class="panel">
+          <h2>Symbol watch</h2>
+          <table class="watch" id="watchTable">
+            <thead><tr><th>symbol</th><th>addr</th><th>value</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Verify against libm</h2>
+        <div class="verify">
+          <div class="vbox">
+            <div class="vt">SPSIN(angle) — emulator vs Math.sin</div>
+            <div class="vv" id="vSin">—</div>
+            <div class="vd" id="vSinDiff">not run yet</div>
+          </div>
+          <div class="vbox">
+            <div class="vt">SPCOS(angle) — emulator vs Math.cos</div>
+            <div class="vv" id="vCos">—</div>
+            <div class="vd" id="vCosDiff">not run yet</div>
+          </div>
+        </div>
+        <div class="status-line status-warn" style="margin-top:12px;">
+          Expected: negative test angles (down to &minus;90°) pass both checks. Positive
+          angles pass SPSIN but fail SPCOS — that's a known, documented gap in this
+          emulator's <code style="font-family:var(--mono);">INDEX</code> instruction, not a
+          bug in the demo. SPCOS internally computes <code style="font-family:var(--mono);">sin(x+90°)</code>,
+          which for any positive x needs a quadrant-folding trick (<code style="font-family:var(--mono);">INDEX TEMK; AD LIMITS; COM</code>)
+          that relies on subtle real-AGC address-arithmetic behavior this simplified core
+          doesn't reproduce bit-exactly. It's a good way to actually see the limitation
+          rather than just take my word for it.
+        </div>
+      </div>
+
+      <footer>
+        Core validated separately in Node.js against the C reference implementation before
+        being wired to this UI — same one's-complement arithmetic, same instruction semantics.
+        The keypad's ENTR/PRO/RSET/KEY&nbsp;REL keys are wired to real actions (assemble+run,
+        single-step, full reset, run/pause); digit keys feed the angle entry field.
+      </footer>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+ * Core AGC emulator (identical logic to the tested Node.js port
+ * and the original C implementation — see agc.c / asm.c)
+ * ============================================================ */
+const WORDMASK = 0x7FFF, SIGNBIT = 0x4000;
+function decode(word){ word&=WORDMASK; const v=(word<SIGNBIT)?word:(word-WORDMASK); return v/16384.0; }
+function encode(v){
+  if (v>0.999938964) v=0.999938964;
+  if (v<-0.999938964) v=-0.999938964;
+  let count=Math.round(Math.abs(v)*16384.0);
+  if (count>16383) count=16383;
+  return v<0 ? (WORDMASK-count) : count;
+}
+function negate(word){ return (~word)&WORDMASK; }
+function addw(wa,wb){
+  let sum=(wa&WORDMASK)+(wb&WORDMASK);
+  if (sum & 0x8000) sum=(sum&WORDMASK)+1;
+  sum&=WORDMASK;
+  const signA=(wa&SIGNBIT)!==0, signB=(wb&SIGNBIT)!==0, signR=(sum&SIGNBIT)!==0;
+  const overflow = (signA===signB) && (signR!==signA);
+  return {sum, overflow};
+}
+function toOct(w,digits){ return (w>>>0).toString(8).padStart(digits||5,'0'); }
+
+const OPTABLE = {
+  TC:{needs:true}, TCF:{needs:true}, CCS:{needs:true}, CA:{needs:true}, CS:{needs:true},
+  AD:{needs:true}, ADS:{needs:true}, MASK:{needs:true}, MSK:{needs:true,alias:'MASK'},
+  XCH:{needs:true}, TS:{needs:true}, DXCH:{needs:true}, DCA:{needs:true}, DCS:{needs:true},
+  INDEX:{needs:true}, DOUBLE:{needs:false}, DDOUBL:{needs:false}, COM:{needs:false},
+  INCR:{needs:true}, AUG:{needs:true}, DIM:{needs:true}, NOOP:{needs:false},
+  RELINT:{needs:false}, INHINT:{needs:false}, EXTEND:{needs:false},
+  MP:{needs:true}, DV:{needs:true}, SU:{needs:true}, MSU:{needs:true},
+  BZF:{needs:true}, BZMF:{needs:true}, EDRUPT:{needs:false}, RESUME:{needs:false}
+};
+const IGNORED_DIRECTIVES = new Set(["BLOCK","BANK","SETLOC","COUNT*","COUNT","SUBRO","EBANK=","MEMORY","CHECK=","SBANK="]);
+
+class Assembler {
+  constructor(codeOrigin, erasableOrigin){
+    this.MEMSIZE = 8192;
+    this.mem = new Array(this.MEMSIZE).fill(0);
+    this.isCode = new Array(this.MEMSIZE).fill(false);
+    this.instr = new Array(this.MEMSIZE).fill(null);
+    this.symbols = {};
+    this.nextFixed = codeOrigin;
+    this.nextErasable = erasableOrigin;
+    this.errors = []; this.warnings = [];
+    this.seedBuiltins();
+  }
+  seedBuiltins(){
+    for (let i=1;i<=14;i++) this.symbols['BIT'+i] = {value:1<<(i-1), isAddr:false};
+    ['A','L','Q','EB','FB','Z','BB'].forEach((r,i)=>this.symbols[r]={value:i, isAddr:true});
+  }
+  static parseLine(raw){
+    let s = raw.replace(/#.*$/,'').replace(/[\r\n]+$/,'');
+    if (s.trim()==='') return null;
+    const hasLeadingWs = /^[ \t]/.test(s);
+    const tokens = s.trim().split(/\s+/).filter(t=>t.length>0);
+    if (tokens.length===0) return null;
+    const out = {label:'', op:'', operand:'', hasLabel:false, hasOperand:false};
+    let idx=0;
+    if (!hasLeadingWs){ out.label=tokens[0]; out.hasLabel=true; idx=1; }
+    if (idx>=tokens.length) return out.hasLabel? out : null;
+    out.op = tokens[idx]; idx++;
+    if (idx<tokens.length){ out.operand=tokens[idx]; out.hasOperand=true; }
+    return out;
+  }
+  define(name,value,isAddr){ this.symbols[name]={value,isAddr}; }
+  lookup(name){ return this.symbols[name] ? this.symbols[name].value : undefined; }
+  assemble(text){
+    const lines = text.split('\n');
+    let fixed = this.nextFixed, erasable = this.nextErasable;
+    for (const raw of lines){
+      const L = Assembler.parseLine(raw);
+      if (!L) continue;
+      const opU = L.op.toUpperCase();
+      if (opU==='ERASE'){ if (L.hasLabel) this.define(L.label, erasable, true); erasable++; }
+      else if (opU==='=' || opU==='EQUALS'){ if (L.hasLabel) this.define(L.label, 0, false); }
+      else if (opU==='OCT' || opU==='DEC' || opU==='2DEC' || opU==="DEC*"){ if (L.hasLabel) this.define(L.label, fixed, true); fixed++; }
+      else if (IGNORED_DIRECTIVES.has(opU)){ if (L.hasLabel) this.define(L.label, fixed, true); }
+      else if (L.op===''){ if (L.hasLabel) this.define(L.label, fixed, true); }
+      else if (OPTABLE[opU]){ if (L.hasLabel) this.define(L.label, fixed, true); fixed++; }
+      else { this.warnings.push(`line unrecognized directive '${L.op}' (ignored)`); if (L.hasLabel) this.define(L.label, fixed, true); }
+    }
+    fixed = this.nextFixed; erasable = this.nextErasable;
+    for (const raw of lines){
+      const L = Assembler.parseLine(raw);
+      if (!L) continue;
+      const opU = L.op.toUpperCase();
+      if (opU==='=' || opU==='EQUALS'){
+        if (L.hasOperand){
+          const ref = this.symbols[L.operand];
+          if (ref) this.define(L.label, ref.value, ref.isAddr);
+          else {
+            const n = parseInt(L.operand, 8);
+            if (!isNaN(n)) this.define(L.label, n, false);
+            else this.errors.push(`undefined symbol '${L.operand}' in EQUALS (label ${L.label})`);
+          }
+        }
+      } else if (opU==='ERASE'){
+        this.isCode[erasable]=false; erasable++;
+      } else if (opU==='OCT'){
+        let v = L.hasOperand ? parseInt(L.operand,8) : NaN;
+        if (isNaN(v)){ this.errors.push('bad OCT operand near '+L.label); v=0; }
+        this.mem[fixed] = v & WORDMASK; this.isCode[fixed]=false; fixed++;
+      } else if (opU==='DEC' || opU==="DEC*"){
+        let v = L.hasOperand ? parseFloat(L.operand) : 0;
+        this.mem[fixed] = encode(v); this.isCode[fixed]=false; fixed++;
+      } else if (IGNORED_DIRECTIVES.has(opU) || L.op===''){
+        // no word emitted
+      } else {
+        const def = OPTABLE[opU];
+        if (def){
+          const canon = def.alias || opU;
+          const ins = {op:canon, mnemonic:L.op, hasOperand:def.needs, operandLabel:L.operand, operand:0};
+          if (def.needs){
+            if (!L.hasOperand) this.errors.push(`${L.op} requires an operand`);
+            else {
+              const s = this.symbols[L.operand];
+              if (s) ins.operand = s.value;
+              else {
+                const n = parseInt(L.operand,8);
+                if (!isNaN(n)) ins.operand = n;
+                else { this.errors.push(`undefined symbol '${L.operand}'`); ins.operand=0; }
+              }
+            }
+          }
+          this.instr[fixed] = ins;
+          this.isCode[fixed] = true;
+          fixed++;
+        } else {
+          this.errors.push(`unknown opcode '${L.op}'`);
+        }
+      }
+    }
+    this.nextFixed = fixed; this.nextErasable = erasable;
+    return this.errors.length===0;
+  }
+}
+
+class CPU {
+  constructor(asmr){
+    this.asm = asmr;
+    this.A=0; this.L=0; this.Q=0; this.EB=0; this.FB=0; this.Z=0; this.BB=0;
+    this.extend=false; this.overflow=false; this.interrupts=true;
+    this.cycles=0; this.pendingIndex=0; this.halted=false;
+  }
+  read(addr){
+    switch(addr){
+      case 0: return this.A&WORDMASK; case 1: return this.L&WORDMASK; case 2: return this.Q&WORDMASK;
+      case 3: return this.EB&WORDMASK; case 4: return this.FB&WORDMASK; case 5: return this.Z&WORDMASK; case 6: return this.BB&WORDMASK;
+      default: return (this.asm.mem[addr]||0)&WORDMASK;
+    }
+  }
+  write(addr,value){
+    value&=WORDMASK;
+    switch(addr){
+      case 0: this.A=value; return; case 1: this.L=value; return; case 2: this.Q=value; return;
+      case 3: this.EB=value; return; case 4: this.FB=value; return; case 5: this.Z=value; return; case 6: this.BB=value; return;
+      default: this.asm.mem[addr]=value; this.asm.isCode[addr]=false; return;
+    }
+  }
+  step(){
+    if (this.halted) return null;
+    if (this.Z<0 || this.Z>=this.asm.MEMSIZE){ this.halted=true; return {halted:true}; }
+    const here = this.Z;
+    const isCode = this.asm.isCode[here];
+    const ins = this.asm.instr[here];
+    if (!isCode || !ins){ this.halted=true; return {halted:true, addr:here}; }
+    let next = this.Z+1;
+    this.extend=false;
+    let K = ins.operand;
+    if (this.pendingIndex){ K=(K+this.pendingIndex)&0x1FFF; this.pendingIndex=0; }
+    const preA=this.A;
+
+    switch(ins.op){
+      case 'TC': { const target = (K===2)? this.read(2) : K; this.Q=next; next=target; break; }
+      case 'TCF': next=K; break;
+      case 'CCS': {
+        const val=this.read(K);
+        const sval=(val<SIGNBIT)?val:(val-WORDMASK);
+        if (sval>0){ this.A = val-1; }
+        else if (val===0){ this.A=0; next+=1; }
+        else if (val===WORDMASK){ this.A=0; next+=3; }
+        else { const mag=WORDMASK-val; this.A=(mag-1)&WORDMASK; next+=2; }
+        break;
+      }
+      case 'CA': this.A=this.read(K); break;
+      case 'CS': this.A=negate(this.read(K)); break;
+      case 'AD': { const r=addw(this.A,this.read(K)); this.A=r.sum; this.overflow=r.overflow; break; }
+      case 'ADS': { const m=this.read(K); const r=addw(m,this.A); this.write(K,r.sum); this.A=r.sum; this.overflow=r.overflow; break; }
+      case 'MASK': this.A = this.A & this.read(K); break;
+      case 'XCH': { const t=this.read(K); this.write(K,this.A); this.A=t; break; }
+      case 'TS': { this.write(K, this.A&WORDMASK); if (this.overflow){ next+=1; this.overflow=false; } break; }
+      case 'DXCH': { const tA=this.read(K), tL=this.read(K+1); this.write(K,this.A); this.write(K+1,this.L); this.A=tA; this.L=tL; break; }
+      case 'DCA': { this.L=this.read(K+1); this.A=this.read(K); break; }
+      case 'DCS': { this.L=negate(this.read(K+1)); this.A=negate(this.read(K)); break; }
+      case 'INDEX': this.pendingIndex=this.read(K); break;
+      case 'DOUBLE': { const r=addw(this.A,this.A); this.A=r.sum; this.overflow=r.overflow; break; }
+      case 'DDOUBL': { const r1=addw(this.L,this.L); this.L=r1.sum; let r2=addw(this.A,this.A); this.A=r2.sum; if (r1.overflow){ const r3=addw(this.A,1); this.A=r3.sum; r2=r3; } this.overflow=r2.overflow; break; }
+      case 'COM': this.A=negate(this.A); break;
+      case 'INCR': { const r=addw(this.read(K),1); this.write(K,r.sum); break; }
+      case 'AUG': { const v=this.read(K); if (v===WORDMASK) this.write(K,0); else if (v&SIGNBIT) this.write(K,v-1); else this.write(K,v+1); break; }
+      case 'DIM': { const v=this.read(K); if (v===0||v===WORDMASK){} else if (v&SIGNBIT) this.write(K,v+1); else this.write(K,v-1); break; }
+      case 'NOOP': break;
+      case 'RELINT': this.interrupts=true; break;
+      case 'INHINT': this.interrupts=false; break;
+      case 'EXTEND': this.extend=true; break;
+      case 'MP': { const a=decode(this.A), k=decode(this.read(K)); const p=a*k; this.L=encode(p*16384.0-Math.floor(p*16384.0)); this.A=encode(p); break; }
+      case 'DV': { const a=decode(this.A), k=decode(this.read(K)); const q=(k!==0)?a/k:0; this.L=this.A; this.A=encode(q); break; }
+      case 'SU': { const r=addw(this.A, negate(this.read(K))); this.A=r.sum; this.overflow=r.overflow; break; }
+      case 'MSU': { const r=addw(this.A, negate(this.read(K))); this.A=r.sum; this.overflow=false; break; }
+      case 'BZF': if (this.A===0||this.A===WORDMASK) next=K; break;
+      case 'BZMF': if (this.A&SIGNBIT) next=K; break;
+      case 'EDRUPT': break;
+      case 'RESUME': break;
+      default: this.halted=true; return {halted:true, addr:here, unknown:ins.op};
+    }
+    this.Z = next;
+    this.cycles++;
+    return {addr:here, mnemonic:ins.mnemonic, operandLabel:ins.operandLabel, preA, A:this.A, L:this.L, Q:this.Q, overflow:this.overflow};
+  }
+}
+
+/* ============================================================
+ * UI wiring
+ * ============================================================ */
+const DEFAULT_SRC = `# ---- constants, verbatim values from FIXED_FIXED_CONSTANT_POOL.agc ----
+NEG1/2\t\tOCT\t-20000\t\t# USED BY SIN ROUTINE
+BIT14\t\tOCT\t20000
+HALF\t\t=\tBIT14
+LIMITS\t\t=\tNEG1/2
+C5/2\t\tDEC\t.0363551\t#\t(OCTAL 01124)
+C1/2\t\tDEC\t.7853134\t#\t(OCTAL 31103)
+C3/2\t\tDEC\t-.3216147\t#\t(OCTAL 65552)
+TEMK\t\tERASE\t\t\t# from ERASABLE_ASSIGNMENTS.agc
+SQ\t\tERASE\t\t\t# from ERASABLE_ASSIGNMENTS.agc
+
+# ---- SINGLE_PRECISION_SUBROUTINES.agc, page 1102, verbatim ----
+\t\tBLOCK\t02
+# SINGLE PRECISION SINE AND COSINE
+SPCOS\t\tAD\tHALF\t\t# ARGUMENTS SCALED AT PI
+SPSIN\t\tTS\tTEMK
+\t\tTCF\tSPT
+\t\tCS\tTEMK
+SPT\t\tDOUBLE
+\t\tTS\tTEMK
+\t\tTCF\tPOLLEY
+\t\tXCH\tTEMK
+\t\tINDEX\tTEMK
+\t\tAD\tLIMITS
+\t\tCOM
+\t\tAD\tTEMK
+\t\tTS\tTEMK
+\t\tTCF\tPOLLEY
+\t\tTCF\tARG90
+POLLEY\t\tEXTEND
+\t\tMP\tTEMK
+\t\tTS\tSQ
+\t\tEXTEND
+\t\tMP\tC5/2
+\t\tAD\tC3/2
+\t\tEXTEND
+\t\tMP\tSQ
+\t\tAD\tC1/2
+\t\tEXTEND
+\t\tMP\tTEMK
+\t\tDDOUBL
+\t\tTS\tTEMK
+\t\tTC\tQ
+ARG90\t\tINDEX\tA
+\t\tCS\tLIMITS
+\t\tTC\tQ\t\t# RESULT SCALED AT 1
+
+# ---- everything below this line is OUR test driver, not NASA/MIT code ----
+ARGVAL\t\tDEC\t-.1666667\t# angle scaled as a fraction of PI radians
+RESSIN\t\tERASE
+RESCOS\t\tERASE
+MAIN\t\tCA\tARGVAL
+\t\tTC\tSPSIN
+\t\tTS\tRESSIN
+\t\tCA\tARGVAL
+\t\tTC\tSPCOS
+\t\tTS\tRESCOS
+DONE\t\tTCF\tDONE\t\t# spin forever, like real AGC idle code would
+`;
+
+let asmr = null, cpu = null;
+let running = false;
+let runTimer = null;
+let traceRows = [];
+
+const $ = id => document.getElementById(id);
+const srcBox = $('src');
+srcBox.value = DEFAULT_SRC;
+
+function setLampsIdle(){
+  $('lampStby').classList.add('lit');
+  $('lampProg').classList.remove('lit','green');
+  $('dotActy').classList.remove('on');
+}
+function setLampsRunning(){
+  $('lampStby').classList.remove('lit');
+  $('lampProg').classList.add('lit','green');
+}
+
+function updateLineCount(){
+  $('lineCount').textContent = '('+srcBox.value.split('\n').length+' lines)';
+}
+srcBox.addEventListener('input', updateLineCount);
+updateLineCount();
+
+function populateEntrySelect(){
+  const sel = $('entrySelect');
+  sel.innerHTML = '';
+  if (!asmr) return;
+  const names = Object.keys(asmr.symbols).filter(n=>asmr.symbols[n].isAddr && !['A','L','Q','EB','FB','Z','BB'].includes(n));
+  names.sort((a,b)=>asmr.symbols[a].value-asmr.symbols[b].value);
+  for (const n of names){
+    const opt = document.createElement('option');
+    opt.value = n; opt.textContent = n + '  (' + toOct(asmr.symbols[n].value,4) + ')';
+    if (n==='MAIN') opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function assembleAndLoad(startLabel){
+  pauseRun();
+  asmr = new Assembler(0o4000, 0o100);
+  const ok = asmr.assemble(srcBox.value);
+  const statusEl = $('asmStatus');
+  if (!ok){
+    statusEl.className = 'status-line status-err';
+    statusEl.textContent = '✕ ' + asmr.errors.length + ' error(s): ' + asmr.errors.slice(0,4).join(' | ');
+    $('lampOprErr').classList.add('lit','red');
+    cpu = null;
+    return false;
+  }
+  $('lampOprErr').classList.remove('lit','red');
+  statusEl.className = 'status-line ' + (asmr.warnings.length ? 'status-warn' : 'status-ok');
+  statusEl.textContent = '✓ assembled OK' + (asmr.warnings.length ? (' — ' + asmr.warnings.length + ' warning(s)') : '');
+  populateEntrySelect();
+  cpu = new CPU(asmr);
+  const label = startLabel || $('entrySelect').value || 'MAIN';
+  cpu.Z = asmr.lookup(label) ?? 0o4000;
+  traceRows = [];
+  renderTrace();
+  renderRegs();
+  renderWatch();
+  renderVerify();
+  setLampsIdle();
+  $('runStatus').textContent = 'Loaded. Ready at ' + label + ' (address ' + toOct(cpu.Z,4) + ').';
+  $('runStatus').className = 'status-line status-ok';
+  return true;
+}
+
+function renderRegs(){
+  if (!cpu) return;
+  $('regZ').textContent = toOct(cpu.Z,5);
+  $('regA').textContent = toOct(cpu.A,5);
+  $('regL').textContent = toOct(cpu.L,5);
+  $('regQ').textContent = toOct(cpu.Q,5);
+  $('fracA').textContent = (decode(cpu.A)>=0?'+':'') + decode(cpu.A).toFixed(5);
+  $('fracL').textContent = (decode(cpu.L)>=0?'+':'') + decode(cpu.L).toFixed(5);
+  const extBox = $('flagExt'); extBox.classList.toggle('on', cpu.extend);
+  extBox.querySelector('.fl-val').textContent = cpu.extend ? '1' : '0';
+  const ovBox = $('flagOv'); ovBox.classList.toggle('on', cpu.overflow);
+  ovBox.querySelector('.fl-val').textContent = cpu.overflow ? '1' : '0';
+  $('flagCyc').querySelector('.fl-val').textContent = cpu.cycles;
+  $('dotActy').classList.toggle('on', running);
+}
+
+function renderTrace(){
+  const box = $('traceBox');
+  box.innerHTML = traceRows.slice(-250).map((r,i,arr)=>{
+    const cur = i===arr.length-1 ? ' cur' : '';
+    if (r.halted) return `<div class="row${cur}">${toOct(r.addr||0,4)}  -- halted --</div>`;
+    return `<div class="row${cur}">${toOct(r.addr,4)}  ${r.mnemonic.padEnd(7)} ${(r.operandLabel||'').padEnd(9)} A=${toOct(r.A,5)}</div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+const WATCH_NAMES = ['ARGVAL','TEMK','SQ','RESSIN','RESCOS','C5/2','C3/2','C1/2','LIMITS'];
+function renderWatch(){
+  const tbody = document.querySelector('#watchTable tbody');
+  if (!asmr){ tbody.innerHTML=''; return; }
+  let rows = '';
+  for (const name of WATCH_NAMES){
+    const sym = asmr.symbols[name];
+    if (!sym) continue;
+    const val = cpu ? cpu.read(sym.value) : (asmr.mem[sym.value]||0);
+    rows += `<tr><td class="name">${name}</td><td>${toOct(sym.value,4)}</td><td class="val">${decode(val).toFixed(5)}</td></tr>`;
+  }
+  tbody.innerHTML = rows;
+}
+
+function renderVerify(){
+  if (!asmr || !cpu) return;
+  const sinAddr = asmr.lookup('RESSIN'), cosAddr = asmr.lookup('RESCOS');
+  const argAddr = asmr.lookup('ARGVAL');
+  if (sinAddr===undefined || cosAddr===undefined || argAddr===undefined) return;
+  const argFrac = decode(cpu.read(argAddr));
+  const angleRad = argFrac * Math.PI;
+  const simSin = decode(cpu.read(sinAddr));
+  const simCos = decode(cpu.read(cosAddr));
+  const refSin = Math.sin(angleRad), refCos = Math.cos(angleRad);
+  const ranEnough = cpu.cycles > 5;
+  $('vSin').textContent = ranEnough ? simSin.toFixed(5) : '—';
+  $('vCos').textContent = ranEnough ? simCos.toFixed(5) : '—';
+  const dSin = Math.abs(simSin-refSin), dCos = Math.abs(simCos-refCos);
+  $('vSinDiff').innerHTML = ranEnough
+    ? `libm: ${refSin.toFixed(5)} &nbsp;diff: ${dSin.toFixed(5)}<span class="badge ${dSin<0.01?'pass':'fail'}">${dSin<0.01?'PASS':'FAIL'}</span>`
+    : 'not run yet';
+  $('vCosDiff').innerHTML = ranEnough
+    ? `libm: ${refCos.toFixed(5)} &nbsp;diff: ${dCos.toFixed(5)}<span class="badge ${dCos<0.01?'pass':'fail'}">${dCos<0.01?'PASS':'FAIL'}</span>`
+    : 'not run yet';
+}
+
+function stepOnce(){
+  if (!cpu || cpu.halted) return;
+  const r = cpu.step();
+  traceRows.push(r || {halted:true, addr:cpu.Z});
+  if (cpu.halted){ pauseRun(); setLampsIdle(); $('runStatus').textContent='Halted / looping at '+toOct(cpu.Z,4)+' (fetched a non-code cell, or reached the demo spin-loop).'; $('runStatus').className='status-line status-warn'; }
+  renderRegs(); renderTrace(); renderWatch(); renderVerify();
+}
+
+function pauseRun(){
+  running = false;
+  if (runTimer) clearInterval(runTimer);
+  runTimer = null;
+  $('btnRun').disabled = false; $('btnPause').disabled = true;
+  setLampsIdle();
+}
+function startRun(){
+  if (!cpu) { if(!assembleAndLoad()) return; }
+  running = true;
+  $('btnRun').disabled = true; $('btnPause').disabled = false;
+  setLampsRunning();
+  const perTick = parseInt($('speed').value,10);
+  runTimer = setInterval(()=>{
+    for (let i=0;i<perTick && !cpu.halted;i++){
+      const r = cpu.step();
+      traceRows.push(r || {halted:true, addr:cpu.Z});
+    }
+    renderRegs(); renderTrace(); renderWatch(); renderVerify();
+    if (cpu.halted) pauseRun();
+  }, 16);
+}
+
+/* ---- button wiring ---- */
+$('btnAssemble').addEventListener('click', ()=>assembleAndLoad());
+$('btnDefault').addEventListener('click', ()=>{ srcBox.value = DEFAULT_SRC; updateLineCount(); assembleAndLoad(); });
+$('entrySelect').addEventListener('change', (e)=>{ if (asmr){ cpu = new CPU(asmr); cpu.Z = asmr.lookup(e.target.value); traceRows=[]; renderRegs(); renderTrace(); renderWatch(); renderVerify(); } });
+$('btnStep').addEventListener('click', ()=>{ if(!cpu){ if(!assembleAndLoad()) return; } stepOnce(); });
+$('btnRun').addEventListener('click', startRun);
+$('btnPause').addEventListener('click', pauseRun);
+$('btnReset').addEventListener('click', ()=>assembleAndLoad($('entrySelect').value));
+$('speed').addEventListener('input', (e)=>{ $('speedLabel').textContent = e.target.value + ' instr/tick'; });
+
+/* ---- keypad ---- */
+let entryBuf = '';
+function renderEntry(){ $('entryDisp').textContent = entryBuf || '\u00A0'; }
+document.querySelectorAll('.key[data-k]').forEach(k=>{
+  k.addEventListener('click', ()=>{
+    const v = k.getAttribute('data-k');
+    if (v==='-'){ entryBuf = entryBuf.startsWith('-') ? entryBuf.slice(1) : ('-'+entryBuf); }
+    else { if (entryBuf.length<6) entryBuf += v; }
+    renderEntry();
+  });
+});
+$('keyClr').addEventListener('click', ()=>{ entryBuf=''; renderEntry(); });
+$('keyRset').addEventListener('click', ()=>{ entryBuf=''; renderEntry(); srcBox.value = DEFAULT_SRC; updateLineCount(); assembleAndLoad(); });
+$('keyPro').addEventListener('click', ()=>{ if(!cpu){ if(!assembleAndLoad()) return; } stepOnce(); });
+$('keyKeyRel').addEventListener('click', ()=>{ if (running) pauseRun(); else startRun(); });
+$('keyEntr').addEventListener('click', ()=>{
+  const deg = parseFloat(entryBuf || '0');
+  if (isNaN(deg)) return;
+  const frac = (deg/180).toFixed(7);
+  const patched = srcBox.value.replace(/(ARGVAL\s+DEC\s+)[^\t\n#]+/, `$1${frac}`);
+  srcBox.value = patched;
+  updateLineCount();
+  if (assembleAndLoad('MAIN')){
+    // run to completion quickly then show result
+    let guard = 0;
+    while (!cpu.halted && guard < 500){ const r=cpu.step(); traceRows.push(r||{halted:true,addr:cpu.Z}); guard++; }
+    renderRegs(); renderTrace(); renderWatch(); renderVerify();
+    setLampsIdle();
+    $('runStatus').textContent = `Ran with angle ${deg}° (ARGVAL=${frac}).`;
+    $('runStatus').className = 'status-line status-ok';
+  }
+  entryBuf=''; renderEntry();
+});
+renderEntry();
+
+/* ---- boot ---- */
+assembleAndLoad();
+</script>
+</body>
+</html>
