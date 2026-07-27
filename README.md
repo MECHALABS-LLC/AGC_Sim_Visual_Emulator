@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/30407934/README.md)
+
 # AGC-Sim Visual Emulator — User Guide
 
 This is a browser-based control panel for a real Apollo Guidance Computer (AGC)
